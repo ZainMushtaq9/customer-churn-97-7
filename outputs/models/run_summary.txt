@@ -1,0 +1,33 @@
+rows = 7043
+train_n = 5634
+test_n = 1409
+best_model = XGBoost (tuned, F1 threshold 0.636)
+test_accuracy = 0.7835
+test_accuracy_t05 = 0.7289
+test_accuracy_default = 0.7899
+test_precision = 0.5732
+test_recall = 0.7219
+test_f1 = 0.6391
+test_roc_auc = 0.8463
+best_threshold = 0.6363
+best_cv_recall = 0.8381
+cv_accuracy_mean = 0.7339
+cv_accuracy_std = 0.0110
+cv_recall_mean = 0.8381
+majority_baseline = 0.7346
+churn_rate = 0.2654
+optuna_trials = 15
+model|XGBoost (default params)|acc=0.7899|prec=0.6196|rec=0.5401|f1=0.5771|auc=0.8220
+model|XGBoost (tuned, threshold 0.5)|acc=0.7289|prec=0.4936|rec=0.8262|f1=0.6180|auc=0.8463
+model|XGBoost (tuned, F1 threshold)|acc=0.7835|prec=0.5732|rec=0.7219|f1=0.6391|auc=0.8463
+best_param|n_estimators|124
+best_param|max_depth|3
+best_param|learning_rate|0.08674760595456402
+best_param|subsample|0.9704878710702018
+best_param|colsample_bytree|0.668148366515439
+best_param|gamma|3.513412094155645
+best_param|min_child_weight|9
+best_param|scale_pos_weight|3.2815966687083185
+top_feature|TechSupport|0.2517
+top_feature|Contract|0.2484
+top_feature|OnlineSecurity|0.1409
