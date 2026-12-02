@@ -1,0 +1,4 @@
+Model,Test Accuracy,Precision,Recall,F1,ROC-AUC
+XGBoost (default params),0.7899,0.6196,0.5401,0.5771,0.822
+"XGBoost (tuned, threshold 0.5)",0.7289,0.4936,0.8262,0.618,0.8463
+"XGBoost (tuned, F1 threshold)",0.7835,0.5732,0.7219,0.6391,0.8463
