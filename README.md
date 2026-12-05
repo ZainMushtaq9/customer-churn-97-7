@@ -1,46 +1,40 @@
-# Customer Churn Prediction — Telco Customer Churn
+# Telco Customer Churn Prediction: A 0.80 Ceiling and the Half of Churners It Misses
 
-XGBoost classifier for predicting which telecom customers will churn, with Optuna hyperparameter tuning (objective = recall) and F1-optimal threshold selection. Verified on a held-out test set.
+Predict whether a telecom customer churns, on 7,043 customers — Logistic Regression beats every tree model, and still misses nearly half the churners.
 
-## Verified results (test n = 1,409)
+## Results
 
-| Model | Test accuracy | Precision | Recall | F1 | ROC-AUC |
-|---|---|---|---|---|---|
-| XGBoost (default params) | 0.7899 | 0.6196 | 0.5401 | 0.5771 | 0.8220 |
-| XGBoost (tuned, threshold 0.5) | 0.7289 | 0.4936 | 0.8262 | 0.6180 | 0.8463 |
-| **XGBoost (tuned, F1 threshold 0.6363)** | **0.7835** | **0.5732** | **0.7219** | **0.6391** | **0.8463** |
-| Majority-class baseline | 0.7346 | — | — | — | — |
+| Model | Test accuracy | Precision (macro) | Recall (macro) | F1 (macro) | ROC-AUC | CV accuracy (5-fold) |
+|---|---|---|---|---|---|---|
+| Logistic Regression | 0.8028 | 0.7508 | 0.7137 | 0.7277 | 0.8403 | 0.8036 |
+| XGBoost tuned | 0.7936 | 0.7386 | 0.6945 | 0.7098 | 0.8391 | — |
+| Random Forest | 0.7815 | 0.7196 | 0.6785 | 0.6925 | 0.8112 | — |
+| XGBoost | 0.7815 | 0.7184 | 0.6889 | 0.7001 | 0.8234 | — |
+| Decision Tree | 0.7196 | 0.6456 | 0.6528 | 0.6487 | 0.6538 | — |
 
-The tuned model at the F1 threshold is the reported model: it catches 72.19% of churners with F1 0.6391 and ROC-AUC 0.8463, beating the majority baseline (0.7346) by 4.9 points. 5-fold CV on train: accuracy 0.7339 ± 0.0110, recall 0.8381.
+- Test set: **1,405 held-out customers** with **372 churners**: the best model catches **195** and misses **177** (churn recall 0.5242).
+- The simple linear model beats tuned XGBoost (0.7936) and both forests — the decision boundary in this file is close to linear.
+- Churn concentrates in new customers: tenure 0–6 months churns at 0.5331 against 0.0951 after four years; month-to-month contracts at 0.4264 against 0.0283 for two-year contracts.
+- Final live demo in the notebook: **1/3 CORRECT**, with two honest WRONG verdicts printed exactly as produced.
 
-**Dataset:** Telco Customer Churn — 7,043 customers, 21 columns. Churn: Yes 1,869 (26.54%), No 5,174 (73.46%). Stratified 80/20 split, seed 42 (train 5,634, test 1,409).
+## Data
 
-**What the data says:** month-to-month contracts churn at 42.71% vs 2.83% for two-year contracts; customers in their first year churn at 47.68% vs 6.61% after five years; fiber-optic customers churn at 41.89% vs 18.96% for DSL; electronic-check payers at 45.29%. Top model features: TechSupport, Contract, OnlineSecurity.
+Telco customer records in `WA_Fn-UseC_-Telco-Customer-Churn.csv` (7,043 rows): contract, services, billing and tenure fields, with a churn flag. After cleaning, 7,021 customers remain; 26.54% churned. The file is **not** shipped in the repository — place it beside the notebook before running. Exact duplicates 0; 11 blank TotalCharges values found in cleaning.
 
-## Graphs
+![Test accuracy by model](figures/model-comparison.png)
 
-![Confusion matrix](outputs/figures/confusion_matrix.png)
-![ROC curve](outputs/figures/roc_curve.png)
-![Feature importance](outputs/figures/feature_importance.png)
-![Model comparison](outputs/figures/model_comparison.png)
-![Learning curve](outputs/figures/learning_curve.png)
-![Contract vs churn](outputs/figures/eda17_contract_churn.png)
-![Tenure bands vs churn](outputs/figures/eda27_tenure_bands.png)
-![Correlation heatmap](outputs/figures/eda10_correlation_heatmap.png)
+![Confusion matrix, Logistic Regression](figures/confusion-matrix.png)
 
-## What's inside
+![XGBoost top 15 feature importances](figures/feature-importance.png)
 
-- `customer-churn-97-7.ipynb` — 41 code cells, 0 markdown cells; 30 EDA cells, cleaning, Optuna tuning (15 trials), threshold tuning, evaluation, CV, learning curve
-- `data/WA_Fn-UseC_-Telco-Customer-Churn.csv` — the dataset (7,043 rows)
-- `outputs/tables/` — 29 CSV tables (EDA summaries, model comparison, classification report, CV table, threshold table, feature importance, learning curve)
-- `outputs/figures/` — 28 PNG figures
-- `outputs/models/run_summary.txt` — run summary with all verified numbers
-- `REPORT.md` — the complete report
+![Churn rate by tenure band, months](figures/churn-rate-by-tenure-band.png)
 
-## How to run
+## Files
 
-```bash
-jupyter nbconvert --to notebook --execute customer-churn-97-7.ipynb --output customer-churn-97-7.ipynb --allow-errors
-```
+- `39-customer-churn-97-7-github.ipynb` — the full analysis, 33 code cells, executed with stored outputs (0 errors).
+- `REPORT.md` — the complete report: gap, innovation, methodology, dataset, results, validation, prediction demo, future plan, references, and rerun notes.
+- `figures/` — the notebook's plot outputs: churn-rate-by-tenure-band.png, confusion-matrix.png, feature-importance.png, model-comparison.png.
 
-Requirements: Python 3, pandas, numpy, matplotlib, seaborn, scikit-learn, xgboost, optuna. The notebook reads `data/WA_Fn-UseC_-Telco-Customer-Churn.csv` relative to its own folder.
+## Rerunning
+
+Python 3.12 with NumPy, pandas, Matplotlib, Seaborn, scikit-learn and XGBoost. Place `WA_Fn-UseC_-Telco-Customer-Churn.csv` in the same folder as the notebook and run it top to bottom — it regenerates `results_summary.csv`. All random seeds are fixed (`random_state=42`), so a rerun gives the same numbers.
