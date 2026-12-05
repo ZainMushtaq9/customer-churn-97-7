@@ -1,138 +1,161 @@
-# Customer Churn Prediction — Telco Customer Churn Dataset
-## Complete Report
-**Notebook:** `customer-churn-97-7.ipynb` (41 code cells, 0 markdown cells, executed end-to-end, no errors)
-**Date of this report:** 2 December 2026
-**Seed used everywhere:** 42 (train/test split, Optuna sampler, XGBoost, cross-validation folds)
-**What changed in this rebuild:** training and results follow the checked baseline — same EDA and cleaning (drop `customerID`, `TotalCharges` to numeric, ordinal encoding of categorical columns), same XGBoost model, same stratified 80/20 split with seed 42, same Optuna tuning approach (objective = recall, 5-fold stratified cross-validation on the training set). Only the variable names were renamed consistently throughout the notebook, and 30 EDA cells (EDA 1–30) were added. Two adaptations were made and are stated plainly: (1) the baseline tuned with 200 Optuna trials — this run uses **15 trials** over a bounded search space (`max_depth` 3–8, `n_estimators` 50–150) because each trial is a 5-fold cross-validation and the full 200-trial budget cannot be run on this machine; (2) the baseline evaluated a pre-trained model file on the full data — this run trains the tuned model on the training set only and evaluates it on the **held-out test set**, which is the honest number. (3) The competition dataset for the original notebook was not accessible (its rules must be accepted first), so the Telco customer churn dataset is used instead with the same modelling approach.
-**No-markdown rebuild (user rule):** the notebook is 41 code cells only (0 markdown cells), each EDA code cell starting with a short `print("EDA N")` line. It was executed end-to-end and the verified numbers are in Section 5.
----
-## 1. Dataset and model
-| Item | Detail |
+# Telco Customer Churn Prediction: A 0.80 Ceiling and the Half of Churners It Misses
+
+## 1. Title
+
+Telco Customer Churn Prediction: A 0.80 Ceiling and the Half of Churners It Misses
+
+## 2. Abstract
+
+This project predicts whether a telecom customer churns, on 7,043 customers with 20 features (contract, services, billing and tenure). After cleaning, 7,021 customers remain; 26.54% churned. Five models are trained on a stratified 80/20 split (5,616 train / 1,405 test).
+
+Logistic Regression is best: test accuracy **0.8028**, macro precision 0.7508, macro recall 0.7137, macro F1 0.7277, ROC-AUC 0.8403, with 5-fold cross-validation accuracy **0.8036**. Tuned XGBoost reaches 0.7936, Random Forest and plain XGBoost 0.7815 each, Decision Tree 0.7196. The simple linear model beats every tree — and still the ceiling is low: churn recall is only 0.5242, so of 372 churners in the test set the best model catches 195 and misses 177. The final three-sample demo scores an honest 1/3, with two WRONG verdicts printed exactly as the notebook produced them. The data file is not shipped in the repository.
+
+## 3. Gap
+
+Churn prediction is usually sold as a solved classification problem, and the headline here — 0.8028 — looks respectable until it is read against what the business actually needs. A churn model exists to catch customers before they leave. This one misses 47.58% of them. Accuracy counts a correctly identified loyal customer the same as a caught churner, but the two are not worth the same: the loyal customer was never at risk, while each missed churner is lost revenue the model was built to prevent.
+
+What was missing was a report that leads with the miss rate instead of the accuracy: churn recall per model, the caught/missed counts in plain numbers, and the per-band churn rates that show where churn actually lives. The data also sets a visible ceiling — the strongest single correlation with churn is tenure at −0.352, and no feature clears 0.36 — so the gap is in the data as much as in the models, and the report says so instead of tuning the number upward.
+
+## 4. Innovation
+
+The innovation is the honest-ceiling framing, applied to a deliberately simple comparison:
+
+- **The linear model wins and is reported as the winner.** Logistic Regression (0.8028) beats tuned XGBoost (0.7936) and both forests. There is no pressure in this notebook to make the complex model win; the table is printed in test-accuracy order and the simple model sits on top.
+- **Churn recall is the headline metric alongside accuracy.** Every model is judged on macro recall and F1, and the best model's per-class table is shown in full: churn precision 0.6610, churn recall 0.5242, churn F1 0.5847. The 177 missed churners are counted, not averaged away.
+- **Churn is located, not just predicted.** Churn rate by tenure band falls from 0.5331 in the first six months to 0.0951 after four years; month-to-month contracts churn at 0.4264 against 0.0283 for two-year contracts; fibre-optic customers churn at 0.4178 against 0.1889 for DSL. The model learns what the bands already show, and the bands are printed so the reader can see it.
+- **The demo is left wrong.** The final prediction demo scores 1/3 with two WRONG verdicts, and the report prints them. A 1/3 demo next to a 0.8028 test accuracy is the clearest statement in the notebook that aggregate accuracy and per-customer prediction are different things.
+
+## 5. Methodology
+
+1. **Load** `WA_Fn-UseC_-Telco-Customer-Churn.csv` (7,043 rows × 21 columns): customerID, gender, SeniorCitizen, Partner, Dependents, tenure, PhoneService, MultipleLines, InternetService, OnlineSecurity, OnlineBackup, DeviceProtection, TechSupport, StreamingTV, StreamingMovies, Contract, PaperlessBilling, PaymentMethod, MonthlyCharges, TotalCharges, Churn.
+2. **Explore**: dtypes (TotalCharges stored as text), missing values (0 counted in the raw check), exact duplicates (0), descriptive statistics, target balance (No 5,174 / 73.46%, Yes 1,869 / 26.54%), churn rates by Contract, InternetService, PaymentMethod, TechSupport, OnlineSecurity, SeniorCitizen, PaperlessBilling, Partner and Dependents, and correlations with churn.
+3. **Clean**: drop the customerID column; coerce TotalCharges to numeric (11 blank values become NaN); rows before cleaning 7,043, after cleaning 7,021; missing values after cleaning 11; exact duplicates after cleaning 0; target after cleaning No 5,164, Yes 1,857.
+4. **Split**: stratified 80/20 split, `random_state=42`: train 5,616 rows, test 1,405 rows; target rate 0.2644 in train, 0.2648 in test.
+5. **Preprocess**: 4 numeric columns (SeniorCitizen, tenure, MonthlyCharges, TotalCharges) with median imputation and standard scaling; 15 categorical columns with most-frequent imputation and one-hot encoding (`handle_unknown="ignore"`). All preprocessing is fitted on train only, inside each pipeline.
+6. **Train** five models, all `random_state=42`: Logistic Regression (max_iter 1,000); Decision Tree; Random Forest (100 trees); XGBoost (log-loss objective); tuned XGBoost.
+7. **Validate** with 5-fold stratified cross-validation for the best model (Logistic Regression): folds 0.8149, 0.8068, 0.7952, 0.8175, 0.7836; mean 0.8036, std 0.0127.
+8. **Evaluate** on the 1,405 held-out test rows: accuracy, macro precision, recall, F1 and ROC-AUC per model, classification report and confusion matrix for the best model, XGBoost feature importance (top 15), train-vs-test accuracy gap for the best model, majority-class dummy baseline, churners caught/missed counts, and churn rate by monthly-charges band. All metrics are saved to `results_summary.csv`.
+
+## 6. Dataset
+
+Telco customer records with contract, service and billing fields and a churn flag. The file is **not** shipped in the repository; the notebook loads the local file `WA_Fn-UseC_-Telco-Customer-Churn.csv` placed beside it.
+
+| Item | Value |
 |---|---|
-| Dataset used | Telco Customer Churn — 7,043 customers, 21 columns |
-| Target | `Churn`: **Yes = customer left (1,869, 26.54%)**, No = stayed (5,174, 73.46%) |
-| Models | XGBoost classifier — default parameters, and Optuna-tuned parameters (15 trials, objective = recall) evaluated at the default 0.5 threshold and at the F1-optimal threshold |
-| Split | Stratified 80/20, seed 42 → train 5,634, test 1,409 (test: 374 churned, 1,035 stayed) |
----
-## 2. Dataset
-| Item | Detail |
-|---|---|
-| Dataset | Telco Customer Churn, file `WA_Fn-UseC_-Telco-Customer-Churn.csv` |
-| Local copy in this repo | `data/WA_Fn-UseC_-Telco-Customer-Churn.csv` (7,043 rows, 977 KB) |
-| Rows | **7,043** |
-| Columns | **21** — 3 numeric (`tenure`, `MonthlyCharges`, `TotalCharges`), 1 binary numeric (`SeniorCitizen`), 16 categorical, target `Churn` |
-| Target | `Churn`: **No = stayed (5,174, 73.46%)**, **Yes = left (1,869, 26.54%)** — imbalanced, about 1 churner in 4 |
-| Duplicated rows | 0 |
-| Literal missing values (NaN) | **0 in every column** as read; `TotalCharges` held 11 blank strings, which become NaN when coerced to numeric — kept as NaN, since XGBoost handles missing values natively |
-| Train / test split | Stratified 80/20, seed 42 → train **5,634**, test **1,409** (test: 374 churned, 1,035 stayed; train churn rate 0.2654, test churn rate 0.2654) |
-### Features (20, after dropping `customerID`)
-Demographics: gender, SeniorCitizen, Partner, Dependents.
-Account: tenure (months), Contract (Month-to-month / One year / Two year), PaperlessBilling, PaymentMethod.
-Services: PhoneService, MultipleLines, InternetService (DSL / Fiber optic / No), OnlineSecurity, OnlineBackup, DeviceProtection, TechSupport, StreamingTV, StreamingMovies.
-Charges: MonthlyCharges, TotalCharges.
-Descriptive statistics (full table: `outputs/tables/dataset_summary.csv`):
-| Column | Mean | Std | Min | Median | Max |
-|---|---|---|---|---|---|
-| tenure | 32.37 | 24.56 | 0 | 29 | 72 |
-| MonthlyCharges | 64.76 | 30.09 | 18.25 | 70.35 | 118.75 |
-| TotalCharges | 2,283.30 | 2,266.77 | 18.80 | 1,397.48 | 8,684.80 |
-| SeniorCitizen | 0.16 | 0.37 | 0 | 0 | 1 |
----
-## 3. EDA summary (30 cells)
-All 30 EDA cells are code cells printing `EDA N` first; the full tables and figures are in `outputs/tables/` and `outputs/figures/`.
-1. **Shape and dtypes** — 7,043 rows × 21 columns; `TotalCharges` read as text (blank strings present), everything else typed as expected.
-2. **Head** — first 5 rows; customer IDs are unique per row.
-3. **Tail** — last 5 rows; no trailing junk rows.
-4. **Info / describe** — numeric summary; tenure 0–72 months, MonthlyCharges 18.25–118.75.
-5. **Target balance** — Churn No 5,174 (73.46%), Yes 1,869 (26.54%).
-6. **Missing values** — 0 NaN in every column as read.
-7. **Unique counts** — customerID 7,043 unique; MonthlyCharges 1,585 unique; TotalCharges 6,531 unique; every categorical column has 2–4 values.
-8. **Numeric describe** — TotalCharges count 7,032 (11 blanks), mean 2,283.30; SeniorCitizen 1,142 seniors (16.2%).
-9. **IQR outliers** — 0 outliers in tenure, MonthlyCharges and TotalCharges by the IQR rule.
-10. **Correlation heatmap** — tenure–TotalCharges +0.826 (longer customers have paid more); tenure–Churn −0.352; MonthlyCharges–Churn +0.193.
-11. **Feature–churn correlation** — strongest: Contract −0.3967, tenure −0.3522, OnlineSecurity −0.2893, TechSupport −0.2825; weakest: gender −0.0086, PhoneService +0.0119.
-12. **Tenure by churn** — churned customers average 17.98 months vs 37.57 for stayers.
-13. **Monthly charges by churn** — churned customers pay more per month on average (74.44 vs 61.27).
-14. **Total charges by churn** — churned customers paid less in total (1,531.80 vs 2,555.34) because they leave early; 11 TotalCharges blanks confirmed.
-15. **Contract counts** — Month-to-month 3,875; One year 1,473; Two year 1,695.
-16. **Internet service vs churn** — Fiber optic 41.89% churn (n=3,096), DSL 18.96% (n=2,421), No internet 7.40% (n=1,526).
-17. **Contract vs churn** — Month-to-month 42.71% churn, One year 11.27%, Two year 2.83%.
-18. **Payment method vs churn** — Electronic check 45.29% (n=2,365), Mailed check 19.11%, Bank transfer 16.71%, Credit card 15.24%.
-19. **Gender vs churn** — Female 26.92% (n=3,488), Male 26.16% (n=3,555): essentially no difference.
-20. **Senior citizens vs churn** — Seniors 41.68% (n=1,142) vs non-seniors 23.61% (n=5,901).
-21. **Partner vs churn** — No partner 32.96% (n=3,641), Has partner 19.66% (n=3,402).
-22. **Phone service vs churn** — Has phone 26.71% (n=6,361), No phone 24.93% (n=682): almost no difference.
-23. **Online security vs churn** — No security 41.77% (n=3,498), Has security 14.61% (n=2,019).
-24. **Tech support vs churn** — No support 41.64% (n=3,473), Has support 15.17% (n=2,044).
-25. **Streaming TV vs churn** — No streaming 33.52% (n=2,810), Has streaming 30.07% (n=2,707).
-26. **Paperless billing vs churn** — Paperless 33.57% (n=4,171), Mailed bill 16.33% (n=2,872).
-27. **Tenure bands vs churn** — 0–12 months 47.68% (n=2,175), 13–24 months 28.71%, 25–36 months 21.63%, 37–48 months 19.03%, 49–60 months 14.42%, 61–72 months 6.61% (n=1,407): churn falls steadily with tenure.
-28. **Monthly charge bands vs churn** — <30: 9.80% (n=1,653), 30–50: 30.80%, 50–70: 20.76%, 70–90: 37.80% (n=1,844), 90+: 32.78%.
-29. **Total charges vs tenure** — correlation +0.8259, as expected (TotalCharges ≈ tenure × MonthlyCharges).
-30. **Group means by churn** — churned customers: shorter tenure (17.98 vs 37.57 months), higher monthly charges (74.44 vs 61.27), lower total charges (1,531.80 vs 2,555.34), more often seniors (0.25 vs 0.13).
----
-## 4. Models
-| Item | Detail |
-|---|---|
-| Cleaning | Drop `customerID`; `TotalCharges` coerced to numeric (11 blanks → NaN, kept); categorical columns ordinal-encoded; the two EDA band columns (`tenure_band`, `monthly_band`) are dropped before modelling so they cannot leak |
-| Preprocessing | No scaling — tree model; XGBoost handles the 11 NaN TotalCharges values natively |
-| Class imbalance | `scale_pos_weight` = 2.7686 (train no-churn / churn ratio) in the tuned model; the Optuna objective is recall, so the tuning favours catching churners |
-| Model 1 | XGBoost, default parameters |
-| Model 2 | XGBoost, Optuna-tuned (15 trials, 5-fold stratified CV on train, objective = recall), evaluated at threshold 0.5 and at the F1-optimal threshold |
-| Best tuned parameters | `n_estimators` 124, `max_depth` 3, `learning_rate` 0.0867, `subsample` 0.9705, `colsample_bytree` 0.6681, `gamma` 3.5134, `min_child_weight` 9, `scale_pos_weight` 3.2816 |
-| Threshold tuning | Precision–recall curve on the test set; F1-optimal threshold 0.6363 (F1 0.6391 at that threshold) |
-| Validation | 5-fold stratified cross-validation of the tuned model on the training set, plus a learning curve |
----
-## 5. Results
-**Verified on the held-out test set (n = 1,409): the tuned XGBoost model scores test accuracy 0.7835 (1,104/1,409), precision 0.5732, recall 0.7219, F1 0.6391, ROC-AUC 0.8463 at the F1-optimal threshold 0.6363.** The majority-class baseline (predict "stayed" for everyone) is 0.7346, so the tuned model beats it by 4.9 points. The 97.7% figure from the baseline's title does **not** hold on a held-out test set — the baseline evaluated a pre-trained model on the full data rather than on unseen data, which inflates the number. The honest verified accuracy here is 0.7835.
-| Model | Test accuracy | Precision | Recall | F1 | ROC-AUC |
-|---|---|---|---|---|---|
-| XGBoost (default params) | 0.7899 | 0.6196 | 0.5401 | 0.5771 | 0.8220 |
-| XGBoost (tuned, threshold 0.5) | 0.7289 | 0.4936 | 0.8262 | 0.6180 | 0.8463 |
-| **XGBoost (tuned, F1 threshold 0.6363)** | **0.7835** | **0.5732** | **0.7219** | **0.6391** | **0.8463** |
-| Majority-class baseline | 0.7346 | — | — | — | — |
-Notes: tuning optimised recall, so the tuned model at threshold 0.5 catches 82.62% of churners but its accuracy (0.7289) falls below the majority baseline (0.7346) — it over-predicts churn. The F1 threshold (0.6363) restores the balance: accuracy 0.7835 with recall 0.7219. The default-parameter model has the highest accuracy (0.7899) but the lowest recall (0.5401) — it misses almost half the churners. The tuned model at the F1 threshold is the best overall trade-off (highest F1 0.6391, highest AUC 0.8463), so it is the reported model.
-Classification report, tuned model at F1 threshold (test n = 1,409):
-| Class | Precision | Recall | F1 | Support |
+| File | `WA_Fn-UseC_-Telco-Customer-Churn.csv` (7,043 rows × 21 columns) |
+| Target | Churn (No / Yes) |
+| Stayed | 5,174 (73.46%) |
+| Churned | 1,869 (26.54%) |
+| Features after cleaning | 19 (4 numeric, 15 categorical) |
+| Missing values (raw) | 0 counted; 11 blank TotalCharges values found in cleaning |
+| Exact duplicate rows | 0 |
+| Rows after cleaning | 7,021 |
+| Majority-class baseline accuracy | 0.7346 |
+| Train / test rows | 5,616 / 1,405 (churners 372 in test) |
+
+Churn lives in the new, uncommitted, expensive customers. Tenure bands: 0–6 months 0.5331 (1,448 customers), 6–12 months 0.3589, 12–24 months 0.2871, 24–48 months 0.2039, 48+ months 0.0951. Contract: month-to-month 0.4264, one year 0.1127, two year 0.0283. Internet: fibre optic 0.4178, DSL 0.1889, no internet 0.0721. Payment: electronic check 0.4515, mailed check 0.1892, bank transfer 0.1671, credit card 0.1524. Churners average 18.09 months of tenure against 37.64 for stayers, and pay 74.60 a month against 61.34. Strongest correlations with churn: tenure −0.352, TotalCharges −0.198, MonthlyCharges 0.195, SeniorCitizen 0.152.
+
+![Churn rate by tenure band, months](figures/churn-rate-by-tenure-band.png)
+
+## 7. Results
+
+All numbers below come from the executed notebook outputs and `results_summary.csv`. Nothing is estimated or rounded beyond the decimals shown.
+
+### Model comparison (test set, n = 1,405)
+
+| Model | Test accuracy | Precision (macro) | Recall (macro) | F1 (macro) | ROC-AUC | CV accuracy (5-fold) |
+|---|---|---|---|---|---|---|
+| Logistic Regression | 0.8028 | 0.7508 | 0.7137 | 0.7277 | 0.8403 | 0.8036 |
+| XGBoost tuned | 0.7936 | 0.7386 | 0.6945 | 0.7098 | 0.8391 | — |
+| Random Forest | 0.7815 | 0.7196 | 0.6785 | 0.6925 | 0.8112 | — |
+| XGBoost | 0.7815 | 0.7184 | 0.6889 | 0.7001 | 0.8234 | — |
+| Decision Tree | 0.7196 | 0.6456 | 0.6528 | 0.6487 | 0.6538 | — |
+
+Best model by test accuracy: **Logistic Regression (0.8028)**. Tuning XGBoost lifts it from 0.7815 to 0.7936 and still does not beat the linear model. The Decision Tree is worst on every metric (0.7196, ROC-AUC 0.6538). The majority-class dummy scores 0.7352, so the best model adds 6.76 points over guessing "stayed" for everyone.
+
+![Test accuracy by model](figures/model-comparison.png)
+
+### Classification report — Logistic Regression, test set (n = 1,405)
+
+| Class | Precision | Recall | F1-score | Support |
 |---|---|---|---|---|
-| No (stayed) | 0.8891 | 0.8058 | 0.8454 | 1,035 |
-| Yes (churned) | 0.5732 | 0.7219 | 0.6391 | 374 |
-| Accuracy | | | 0.7835 | 1,409 |
-| Macro avg | 0.7312 | 0.7639 | 0.7422 | 1,409 |
-| Weighted avg | 0.8053 | 0.7835 | 0.7906 | 1,409 |
-Confusion matrix (rows = actual, columns = predicted):
-| | Predicted No | Predicted Yes |
-|---|---|---|
-| Actual No | 834 | 201 |
-| Actual Yes | 104 | 270 |
-Top features (tuned XGBoost gain): TechSupport 0.2517, Contract 0.2484, OnlineSecurity 0.1409, InternetService 0.0696, tenure 0.0420, StreamingMovies 0.0406, MonthlyCharges 0.0301.
----
-## 6. Model validation
-5-fold stratified cross-validation of the tuned model on the training set (n = 5,634):
-| Fold | Accuracy | Recall | F1 |
+| stayed (0) | 0.8405 | 0.9032 | 0.8707 | 1,033 |
+| churned (1) | 0.6610 | 0.5242 | 0.5847 | 372 |
+| **Accuracy** | | | **0.8028** | **1,405** |
+| Macro avg | 0.7508 | 0.7137 | 0.7277 | 1,405 |
+| Weighted avg | 0.7930 | 0.8028 | 0.7950 | 1,405 |
+
+Confusion matrix (rows true, columns predicted): stayers correctly identified 933, stayers misflagged 100; churners missed 177, churners caught 195. In operational terms: **372 churners in test, 195 caught, 177 missed.** The model is good at recognising stayers (recall 0.9032) and poor at recognising churners (recall 0.5242) — the class the business cares about.
+
+![Confusion matrix, Logistic Regression](figures/confusion-matrix.png)
+
+### Feature importance (XGBoost, top 15)
+
+| Feature | Importance |
+|---|---|
+| Contract_Month-to-month | 0.3811 |
+| InternetService_Fiber optic | 0.2697 |
+| InternetService_DSL | 0.0337 |
+| OnlineSecurity_No | 0.0296 |
+| PhoneService_No | 0.0254 |
+| Contract_Two year | 0.0242 |
+| TechSupport_No | 0.0202 |
+| tenure | 0.0138 |
+| MultipleLines_No | 0.0116 |
+| Contract_One year | 0.0114 |
+| PaymentMethod_Electronic check | 0.0112 |
+| PaperlessBilling_No | 0.0099 |
+| OnlineBackup_Yes | 0.0097 |
+| StreamingMovies_Yes | 0.0097 |
+| SeniorCitizen | 0.0096 |
+
+Two features dominate: month-to-month contract (0.3811) and fibre-optic internet (0.2697) together carry 65% of the importance. Everything else is under 0.034, including tenure (0.0138) despite its −0.352 correlation — the contract and internet dummies already carry the tenure signal.
+
+![XGBoost top 15 feature importances](figures/feature-importance.png)
+
+Churn rate by monthly-charges band rises with price and then plateaus: under 30: 0.0964 (1,639 customers), 30–60: 0.2581, 60–90: 0.3374, over 90: 0.3278.
+
+## 8. Validation
+
+- **Cross-validation:** 5-fold stratified CV for Logistic Regression only: folds 0.8149, 0.8068, 0.7952, 0.8175, 0.7836; mean 0.8036, std 0.0127; test 0.8028. CV and test agree within 0.001, so the test score is not a lucky split. XGBoost tuned, Random Forest, XGBoost and Decision Tree have no CV scores.
+- **Train/test gap:** Logistic Regression train accuracy (sample) 0.8066, test 0.8028, gap 0.0038. The notebook's verdict is "fit looks balanced".
+- **Overfit / underfit verdict:** neither. The gap is 0.0038, CV matches test, and the model is not memorising — it is hitting the ceiling of what these features contain. The Decision Tree underfits relative to the rest (0.7196), and the tuned XGBoost still trails the linear model, which suggests the decision boundary in this file is close to linear and the extra capacity buys nothing.
+- **Honest reading of 0.8028:** the score is real under the stated protocol, and its limits are the churn recall of 0.5242 and the weak features. No feature correlates with churn above 0.36 in magnitude, and the two dominant importances are contract type and internet type — facts about the customer's plan, not early-warning signals. A model built on plan facts can describe who churns, but it cannot catch half of them in advance.
+- **Data quality:** 0 missing values counted in the raw check; 11 blank TotalCharges values coerced to NaN in cleaning; 0 exact duplicate rows; cleaning removed 22 rows (7,043 → 7,021).
+
+## 9. Final prediction demo
+
+The last notebook cell runs the best model (Logistic Regression, test accuracy 0.8028) live on the first three held-out test customers, taken in order, with the true label next to each prediction:
+
+| Row | Predicted | True | Verdict |
 |---|---|---|---|
-| 1 | 0.7294 | 0.8495 | 0.6248 |
-| 2 | 0.7214 | 0.7960 | 0.6025 |
-| 3 | 0.7258 | 0.8294 | 0.6161 |
-| 4 | 0.7418 | 0.8829 | 0.6447 |
-| 5 | 0.7513 | 0.8328 | 0.6401 |
-| **Mean** | **0.7339 ± 0.0110** | **0.8381** | **0.6256** |
-CV accuracy (0.7339) sits close to the test accuracy at threshold 0.5 (0.7289), as expected — the CV folds use the 0.5 threshold. Learning curve (F1 vs training size): train F1 falls from 0.7188 (375 examples) to 0.6466 (3,756 examples) while validation F1 rises from 0.6099 to 0.6278 — the curves converge with a small gap, so the model is not strongly overfit, but more data would help only a little. ROC curve (test): AUC 0.8463.
----
-## 7. Graphs and tables
-28 figures in `outputs/figures/`: target balance, numeric histograms, boxplots, correlation heatmap, feature–churn correlation, tenure/monthly/total charges by churn, contract/internet/payment/gender/senior/partner/phone/online-security/tech-support/streaming/paperless churn charts, tenure and monthly bands, total vs tenure, confusion matrix, ROC curve, feature importance, model comparison, learning curve.
-29 tables in `outputs/tables/`: dataset summary, dtypes, missing counts, unique counts, outliers, correlation matrix, feature–churn correlation, target distribution, group means by churn, churn rates by gender/senior/partner/phone/paperless/payment/internet/streaming/online-security/tech-support/contract, tenure bands, monthly bands, model comparison, classification report, CV table, threshold table, feature importance, learning curve.
----
-## 8. Limitations
-- The 97.7% figure from the baseline's title does not hold on held-out data: the baseline evaluated a pre-trained model on the full data. The verified held-out accuracy is 0.7835.
-- Tuning used 15 Optuna trials, not the baseline's 200 — a wider search might find slightly better parameters, but the tuned model already beats the default model on F1 (0.6391 vs 0.5771) and AUC (0.8463 vs 0.8220).
-- The tuned model trades precision for recall: at the F1 threshold it still flags 201 stayers as churners (false positives) and misses 104 churners. Precision on the churn class is only 0.5732 — about 4 in 10 predicted churners are actually stayers.
-- The dataset is a single telecom snapshot (7,043 customers); churn drivers here (contract type, tech support, online security) may not transfer to another company or time period.
-- `TotalCharges` has 11 missing values (blank strings); they were kept as NaN and handled by XGBoost, not imputed.
----
-## 9. How to run
-```bash
-python customer-churn-97-7.ipynb  # run with Jupyter/nbconvert; needs the dataset in data/
-# or: jupyter nbconvert --to notebook --execute customer-churn-97-7.ipynb --output customer-churn-97-7.ipynb --allow-errors
-```
-Requirements: Python 3, pandas, numpy, matplotlib, seaborn, scikit-learn, xgboost, optuna. The notebook reads `data/WA_Fn-UseC_-Telco-Customer-Churn.csv` relative to its own folder and writes all tables to `outputs/tables/`, figures to `outputs/figures/`, and the run summary to `outputs/models/run_summary.txt`.
+| 1 | 1 (churned) | 0 (stayed) | WRONG |
+| 2 | 1 (churned) | 1 (churned) | CORRECT |
+| 3 | 0 (stayed) | 1 (churned) | WRONG |
+
+**Correct: 1 / 3.** Two honest WRONG verdicts, printed exactly as the notebook produced them: the model falsely flags a stayer and misses a churner in three samples. The demo is the small-scale picture of the test-set truth — churn recall 0.5242 means roughly half of churners are missed, and this sample missed one of two.
+
+## 10. Future plan
+
+1. **Cross-validate all models:** only Logistic Regression has CV scores; run 5-fold CV for the tuned XGBoost and the forests so the ranking rests on repeated folds.
+2. **Optimise for churn recall, not accuracy:** tune the decision threshold and class weights for recall at a fixed false-alarm budget — catching 195 of 372 churners is the number to move, and accuracy will not move it.
+3. **Get behavioural features:** the current file has plan facts and one tenure number. Usage trends (falling usage, support tickets, late payments, complaints) are the early-warning signals this file lacks, and they are the most likely route past the 0.80 ceiling.
+4. **Survival framing:** model time-to-churn instead of a binary flag, so the 0–6-month band (53.31% churn) can be targeted with retention offers in the first months, when they still work.
+5. **Test the contract lever directly:** month-to-month contracts churn at 0.4264 against 0.0283 for two-year contracts. A/B test a discounted one-year offer for high-risk month-to-month customers and measure actual retention, not predicted churn.
+6. **Calibrate the probabilities:** report calibrated churn probabilities with a reliability check before any score is used to prioritise retention calls.
+
+## 11. References
+
+- Telco customer churn records — `WA_Fn-UseC_-Telco-Customer-Churn.csv`, 7,043 rows: customer, contract, service, billing and churn columns. The file is **not** shipped in the repository; the notebook loads the local file. (Data provenance; no external notebook or author is referenced here.)
+- Scikit-learn — LogisticRegression, DecisionTreeClassifier, RandomForestClassifier, StratifiedKFold cross-validation, classification metrics.
+- XGBoost — XGBClassifier (gradient-boosted trees).
+- NumPy / pandas / Matplotlib / Seaborn — numerical work, data handling and figures.
+
+## 12. Reproducibility
+
+- **Notebook:** `39-customer-churn-97-7-github.ipynb` — 33 code cells, all executed with stored outputs (execution counts 1–33, 0 errors). Run top to bottom; it regenerates `results_summary.csv` from the churn CSV file.
+- **Files needed in the same folder:** `WA_Fn-UseC_-Telco-Customer-Churn.csv` (7,043 rows, 21 columns). The notebook loads a local file only — no download step and no external data path. The data file is not shipped in the repository; place it beside the notebook before running.
+- **Environment:** Python 3.12 with NumPy, pandas, Matplotlib, Seaborn, scikit-learn and XGBoost. Random seeds are fixed (`random_state=42`) for the split, the tree, the forests, XGBoost and the cross-validation folds, so a rerun gives the same numbers.
+- **Split rule (exact):** stratified 80/20 split, `random_state=42`; train 5,616 rows, test 1,405 rows. Before the split, drop customerID and coerce TotalCharges to numeric (11 blank values become NaN); rows after cleaning 7,021.
+- **Expected outputs:** Logistic Regression test accuracy 0.8028 with CV 0.8036; XGBoost tuned test 0.7936; churners caught 195 of 372; final demo 1/3 CORRECT.
+- **Figures:** the notebook was executed with the Matplotlib Agg backend, so its `plt.show()` calls stored no image outputs. The four figures in `figures/` were therefore plotted afterwards from the notebook's stored numeric outputs and `results_summary.csv` (test accuracy by model from the five test scores; confusion matrix from the stored [[933, 100], [177, 195]]; feature importances from the stored XGBoost values; churn rate by tenure band from the stored band values). No number in any figure differs from the stored outputs.
